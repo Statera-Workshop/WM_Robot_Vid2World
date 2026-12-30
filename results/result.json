@@ -1,0 +1,17 @@
+{
+ "name": "rob4_vid2world",
+ "group": "P4_ROBOT",
+ "stage": "S-train",
+ "verdict": "pass",
+ "reason": "converged, better than the present frame repeated",
+ "metric": "val PSNR of 8 future frames (dB)",
+ "value": 27.0418,
+ "chance": 22.6854,
+ "first10_loss": 0.27494,
+ "last10_loss": 0.02374,
+ "gpu_h": 0.209,
+ "gpu": "1",
+ "seed": 777,
+ "date": "2026-12-30 09:50",
+ "notes": "Vid2World (Huang et al. 2025): video diffusion model made causal, own noise level per frame, frame-wise action guidance, autoregressive roll-out; present frame repeated 22.69 dB, tokenizer alone 40.05 dB; 14.4 M parameters, 20000 steps, batch 32, 41391 train windows, 320 val windows; peak VRAM 5.4 GiB; seed 777"
+}
