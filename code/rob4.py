@@ -51,6 +51,7 @@ NOTES = {
 }
 WM = ("irasim", "vid2world", "ctrl_world", "genie")
 VQ = ("genie", "worldvla", "cot_vla")
+TWO = ("vidman", "vpp", "mimicvideo", "univla")                                    # two training stages, half of the steps each
 D, H, NA, BIN = 256, 8, 16, 64
 
 
@@ -552,12 +553,12 @@ def main():
                 b["x"] = img(X[f[:, [0, -1]]].flatten(0, 1)).view(len(i), 2, 3, 64, 64)
             return b
         net = Net(m, int(T.max()) + 1, not a.no_pre).to(dev)
-        two = m in ("vidman", "vpp", "mimicvideo", "univla")                                                       # two training stages, half of the steps each
+        two = m in TWO
         ema = None
         for ph in range(2 if two else 1):
             net.ph, n = ph, a.steps // (2 if two else 1)
             key = "loss_stage1" if two and ph == 0 else "loss"
-            bb = {id(p) for p in net.net.parameters()} if two and m != "univla" and ph == 1 else set()
+            bb = {id(p) for p in net.net.parameters()} if two and hasattr(net, "net") and m != "univla" and ph == 1 else set()
             if m in ("vpp", "mimicvideo") and ph == 1:
                 net.net.requires_grad_(False)
             P = [p for p in net.parameters() if p.requires_grad]
@@ -581,7 +582,7 @@ def main():
                 if run.out_of_time():
                     break
         iv = va[np.linspace(0, len(va) - 1, min(a.nval, len(va))).astype(int)]
-        val, ref, info, ceil = [], [], [], []
+        val, ref, info, ceil, swap = [], [], [], [], []
         torch.manual_seed(777)
         with torch.no_grad(), torch.autocast("cuda", torch.bfloat16, enabled=amp):
             for i in range(0, len(iv), 32):
@@ -600,6 +601,8 @@ def main():
                         np.savez_compressed(run.dir / "samples.npz", true=X[f[:4]].cpu().numpy(), pred=((dec(ema.predict(b))[:32].clamp(-1, 1) + 1) * 127.5).byte().cpu().numpy())
                 else:
                     val.append((ema.predict(b).float() - b["a"]).abs().mean((1, 2)))
+                    w = {k: (v.roll(len(j) // 2, 0) if k in ("z", "zw", "zp", "zwp", "k", "x") else v) for k, v in b.items()}      # images of other frames
+                    swap.append((ema.predict(w).float() - b["a"]).abs().mean((1, 2)))
                     ref.append(b["a"].abs().mean((1, 2)))
         v, r = torch.cat(val).mean().item(), torch.cat(ref).mean().item()
         if m in WM:
@@ -607,7 +610,7 @@ def main():
             ex = f"present frame repeated {db(torch.cat(info).mean().item()):.2f} dB, tokenizer alone {db(torch.cat(ceil).mean().item()):.2f} dB"
             v, r = db(v), db(r)
         else:
-            ex = "open loop, normalised actions"
+            ex = f"open loop, normalised actions; with the images of other frames {torch.cat(swap).mean().item():.4f} (information)"
         conv = loss_decreased(run)
         ok_ = conv and (v > r if m in WM else v < r)
         rn = "random latent actions" if m == "genie" else "the present frame repeated" if m in WM else "the mean action"

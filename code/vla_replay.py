@@ -21,6 +21,8 @@ from p4common import clean_hf, finish, gpu_note, guarded, make_run, need_access
 
 MODELS = {
     "openvla": ("openvla/openvla-7b-finetuned-libero-spatial", "OpenVLA 7B (Kim et al. 2024), LIBERO-Spatial fine-tune"),
+    "lingbot_va": ("lerobot/lingbot_va_libero_long", "LingBot-VA (Causal World Modeling for Robot Control, 2026), autoregressive video-action model, LIBERO-Long "
+                   "checkpoint, LeRobot port, text encoder on the CPU"),
     "pi0": ("lerobot/pi0_libero_finetuned", "pi0 (Black et al. 2024), LIBERO fine-tune, LeRobot port"),
     "pi05": ("lerobot/pi05_libero_finetuned", "pi0.5 (Physical Intelligence 2025), LIBERO fine-tune, LeRobot port"),
     "fastwam": ("lerobot/fastwam_libero_uncond_2cam224", "Fast-WAM, LIBERO checkpoint, LeRobot port, text encoder on the CPU"),
@@ -160,7 +162,7 @@ def lerobot(mid, name):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True, choices=["openvla", "pi0", "pi05", "fastwam", "vla_jepa"])
+    ap.add_argument("--model", required=True, choices=["openvla", "pi0", "pi05", "fastwam", "vla_jepa", "lingbot_va"])
     ap.add_argument("--max-min", type=float, default=90)
     a = ap.parse_args()
     run = make_run(f"vla4_{a.model}", "P4_VLA", "S-infer", a.max_min)
