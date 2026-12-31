@@ -53,6 +53,7 @@ WM = ("irasim", "vid2world", "ctrl_world", "genie")
 VQ = ("genie", "worldvla", "cot_vla")
 TWO = ("vidman", "vpp", "mimicvideo", "univla")                                    # two training stages, half of the steps each
 D, H, NA, BIN = 256, 8, 16, 64
+EXTRA = None                                                                        # hook of rob4c.py: further inputs of a batch
 
 
 def mlp(i, o, h=D):
@@ -551,6 +552,8 @@ def main():
                 b["k"] = K[f]
             if m in ("dreamvla", "univla"):
                 b["x"] = img(X[f[:, [0, -1]]].flatten(0, 1)).view(len(i), 2, 3, 64, 64)
+            if EXTRA is not None:
+                b.update(EXTRA(i, X, Z, ZW, E))
             return b
         net = Net(m, int(T.max()) + 1, not a.no_pre).to(dev)
         two = m in TWO
@@ -601,7 +604,7 @@ def main():
                         np.savez_compressed(run.dir / "samples.npz", true=X[f[:4]].cpu().numpy(), pred=((dec(ema.predict(b))[:32].clamp(-1, 1) + 1) * 127.5).byte().cpu().numpy())
                 else:
                     val.append((ema.predict(b).float() - b["a"]).abs().mean((1, 2)))
-                    w = {k: (v.roll(len(j) // 2, 0) if k in ("z", "zw", "zp", "zwp", "k", "x") else v) for k, v in b.items()}      # images of other frames
+                    w = {k: (v.roll(len(j) // 2, 0) if k in ("z", "zw", "zp", "zwp", "k", "x", "zg") else v) for k, v in b.items()}      # images of other frames
                     swap.append((ema.predict(w).float() - b["a"]).abs().mean((1, 2)))
                     ref.append(b["a"].abs().mean((1, 2)))
         v, r = torch.cat(val).mean().item(), torch.cat(ref).mean().item()

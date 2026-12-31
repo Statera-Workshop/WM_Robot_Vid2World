@@ -160,11 +160,50 @@ def lerobot(mid, name):
     return predict, S, np.asarray(st["mean"], float).reshape(-1), np.asarray(st["std"], float).reshape(-1)
 
 
+def lingbot(a):
+    """LingBot-VA from the first frame of every episode, with its own history mechanism: the recorded images and actions of the past go back into the model
+    after each chunk; every predicted action counts (up to 16 steps ahead)"""
+    from lingbot_check import replay, setup
+    run, (mid, note) = make_run("vla4_lingbot_va2", "P4_VLA", "S-infer", a.max_min), MODELS["lingbot_va"]
+
+    def go():
+        try:
+            cfg, net, pre, post, ds = setup(range(EP))
+            net.config.image_hflip = True                                                # the authors flip the raw picture top-bottom only, the data set also left-right
+            item = lambda t: ds[int(t)]                                                  # noqa: E731
+            lo, hi = (post(torch.full((1, len(cfg.used_action_channel_ids)), s)).float().cpu().numpy().reshape(-1) for s in (-1.0, 1.0))
+            st = ds.meta.stats["action"]
+            mean, std = np.asarray(st["mean"], float).reshape(-1), np.maximum(np.asarray(st["std"], float).reshape(-1), 1e-3)
+            ep, E, B = np.array([int(v) for v in ds.hf_dataset["episode_index"]]), [], []
+            two = [replay(net, pre, post, item, np.where(ep == 0)[0][:3], lo, hi, True)[0] for _ in range(2)]
+            same = np.allclose(two[0], two[1], atol=1e-4)
+            for e in np.unique(ep):
+                p, r = replay(net, pre, post, item, np.where(ep == e)[0], lo, hi, True)
+                E.append(np.abs(p - r) / std)
+                B.append(np.abs(mean - r) / std)
+                run.log(int(e), error=float(np.concatenate(E).mean()), reference=float(np.concatenate(B).mean()))
+                if run.out_of_time():
+                    break
+        finally:
+            clean_hf(mid)
+        n, E, B = len(E), np.concatenate(E), np.concatenate(B)
+        v, b = float(E.mean()), float(B.mean())
+        ok = same and v < b
+        return finish(run, "pass" if ok else "fail", "stable, below the mean-action error" if ok else ("repeated output differs" if not same else "not below the mean-action error"),
+                      "normalised action error (lower is better)", round(v, 4), round(b, 4),
+                      f"{note}; weights {mid}; {len(E)} frames of {n} whole LIBERO episodes, open loop with recorded images and actions as history; error per dimension "
+                      f"{E.mean(0).round(2).tolist()}. Second test: the first one (0.6117, reference 0.6566) reset the model at every frame, gave it one image and left the "
+                      f"pictures mirrored, which does not fit this autoregressive model{gpu_note()}")
+    guarded(run, note, go)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True, choices=["openvla", "pi0", "pi05", "fastwam", "vla_jepa", "lingbot_va"])
     ap.add_argument("--max-min", type=float, default=90)
     a = ap.parse_args()
+    if a.model == "lingbot_va":
+        return lingbot(a)
     run = make_run(f"vla4_{a.model}", "P4_VLA", "S-infer", a.max_min)
     mid, note = MODELS[a.model]
 
